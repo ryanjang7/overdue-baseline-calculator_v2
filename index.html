@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>이행지체 기준일 간이 계산기</title>
+<style>
+:root{
+  --bg:#EDEEEA;
+  --card:#FFFFFF;
+  --pine:#0F312A;
+  --pine-2:#17453A;
+  --gold:#C9A227;
+  --gold-lit:#E8C55A;
+  --stone:#E7E5DE;
+  --text:#17201D;
+  --muted:#717A74;
+  --line:#DFE1DA;
+  --sans:"Pretendard","Pretendard Variable","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--sans);color:var(--text);background:var(--bg);
+  line-height:1.6;-webkit-text-size-adjust:100%;
+  padding:40px 20px 72px;
+}
+.sheet{max-width:840px;margin:0 auto}
+
+/* ── 머리말 ── */
+.masthead{padding:0 4px 26px}
+.masthead h1{
+  font-size:clamp(24px,4.4vw,34px);font-weight:800;margin:0;
+  letter-spacing:-.03em;line-height:1.25;
+}
+.masthead p{margin:12px 0 0;font-size:14.5px;color:var(--muted);max-width:52ch}
+
+/* ── 입력 카드 ── */
+.card{
+  background:var(--card);border-radius:16px;padding:30px 30px 26px;
+  box-shadow:0 1px 2px rgba(15,49,42,.05),0 14px 32px -22px rgba(15,49,42,.35);
+}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+.field-label{
+  display:block;font-size:12px;font-weight:700;color:var(--muted);
+  letter-spacing:.1em;margin:0 0 12px;
+}
+
+input[type="date"],input[type="text"]{
+  width:100%;font-family:var(--sans);font-size:19px;font-weight:600;color:var(--text);
+  background:transparent;border:0;border-bottom:1.5px solid var(--line);
+  border-radius:0;padding:6px 2px 10px;font-variant-numeric:tabular-nums;
+  letter-spacing:-.01em;transition:border-color .15s ease;
+}
+input[type="date"]{min-height:44px}
+input[type="date"]:hover,input[type="text"]:not([readonly]):hover{border-bottom-color:#B9BEB7}
+input:focus{outline:none;border-bottom-color:var(--pine);border-bottom-width:1.5px}
+input:focus-visible{outline:none}
+.field-wrap:focus-within .field-label{color:var(--pine)}
+input[readonly]{color:var(--muted);border-bottom-style:dashed}
+
+.days-row{display:flex;align-items:baseline;gap:10px}
+.days-row input{max-width:120px}
+.days-unit{font-size:15px;color:var(--muted);font-weight:600}
+
+/* 세그먼트 컨트롤 */
+.segmented{
+  display:inline-flex;gap:2px;background:var(--stone);border-radius:999px;
+  padding:3px;margin:0 0 16px;
+}
+.seg-opt{position:relative}
+.seg-opt input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg-face{
+  display:block;padding:6px 15px;border-radius:999px;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;transition:background .14s ease,color .14s ease,box-shadow .14s ease;
+  white-space:nowrap;
+}
+.seg-opt input:checked + .seg-face{
+  background:var(--card);color:var(--pine);
+  box-shadow:0 1px 2px rgba(15,49,42,.14);
+}
+.seg-opt input:focus-visible + .seg-face{outline:2px solid var(--pine);outline-offset:2px}
+
+.error{min-height:18px;margin:9px 0 0;font-size:12.5px;color:#A4342C;font-weight:600}
+
+.actions{display:flex;align-items:center;gap:8px;margin-top:26px}
+button{font-family:var(--sans);cursor:pointer;font-weight:700;transition:opacity .14s ease,background .14s ease,color .14s ease}
+button:focus-visible{outline:2px solid var(--pine);outline-offset:3px}
+.btn-primary{
+  background:var(--pine);color:#F4F7F4;border:0;border-radius:999px;
+  padding:14px 32px;font-size:15px;flex:0 0 auto;
+}
+.btn-primary:hover{background:var(--pine-2)}
+.btn-text{
+  background:transparent;color:var(--muted);border:0;border-radius:999px;
+  padding:14px 18px;font-size:14px;
+}
+.btn-text:hover{color:var(--text)}
+
+/* ── 결과 패널 ── */
+.panel{
+  margin-top:18px;background:var(--pine);border-radius:16px;
+  padding:32px 30px;color:#DCE5E0;display:none;
+  box-shadow:0 20px 40px -28px rgba(15,49,42,.7);
+}
+.panel.is-open{display:block}
+.panel-eyebrow{
+  font-size:11px;letter-spacing:.22em;font-weight:700;
+  color:rgba(220,229,224,.55);margin:0 0 26px;
+}
+.panel-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:start}
+
+/* 사다리 */
+.ladder{list-style:none;margin:0;padding:0 0 0 28px;border-left:1px solid rgba(220,229,224,.22)}
+.step{position:relative}
+.step .dot{
+  position:absolute;left:-33px;top:9px;width:9px;height:9px;border-radius:50%;
+  background:#7FA093;box-shadow:0 0 0 4px var(--pine);
+}
+.step-label{margin:0;font-size:12.5px;color:rgba(220,229,224,.62);font-weight:600}
+.step-date{
+  margin:3px 0 0;font-size:23px;font-weight:700;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;color:#F1F5F2;
+}
+.step-sub{margin:4px 0 0;font-size:12px;color:rgba(220,229,224,.5);font-variant-numeric:tabular-nums}
+
+.gap{padding:14px 0}
+.gap-text{
+  display:inline-block;margin-left:-41px;padding:3px 12px;border-radius:999px;
+  background:var(--pine);border:1px solid rgba(220,229,224,.22);
+  font-size:11.5px;font-weight:600;color:rgba(220,229,224,.72);white-space:nowrap;
+}
+
+.step.is-final .dot{
+  left:-34px;top:10px;width:11px;height:11px;border-radius:2px;
+  background:var(--gold);transform:rotate(45deg);
+}
+.step.is-final .step-label{color:var(--gold-lit);font-weight:700}
+.step.is-final .step-date{font-size:29px;color:var(--gold-lit)}
+.step.is-final .step-sub{color:rgba(232,197,90,.62)}
+
+/* 경고 카드 */
+.verdict{
+  border:1px solid rgba(201,162,39,.4);border-radius:12px;
+  background:rgba(201,162,39,.07);padding:20px 20px 18px;
+}
+.verdict h2{
+  margin:0 0 10px;font-size:11px;letter-spacing:.16em;font-weight:700;color:var(--gold-lit);
+}
+.verdict p{margin:0;font-size:13.5px;color:rgba(220,229,224,.86)}
+.verdict p + p{margin-top:10px;color:rgba(220,229,224,.6);font-size:12.5px}
+
+/* 기간 비율 스트립 */
+.strip{margin-top:34px;padding-top:22px;border-top:1px solid rgba(220,229,224,.14)}
+.strip-track{display:flex;height:7px;border-radius:4px;overflow:hidden}
+.strip-a{background:rgba(220,229,224,.42);width:60%}
+.strip-b{background:var(--gold);width:40%}
+.strip-legend{
+  display:flex;justify-content:space-between;gap:14px;margin-top:11px;
+  font-size:11.5px;color:rgba(220,229,224,.55);
+}
+.strip-legend b{color:rgba(220,229,224,.8);font-weight:600}
+.strip-legend .lg-b b{color:var(--gold-lit)}
+
+.panel-actions{display:flex;gap:9px;margin-top:30px}
+.panel-actions button{
+  flex:1 1 0;background:transparent;color:#DCE5E0;
+  border:1px solid rgba(220,229,224,.28);border-radius:999px;
+  padding:11px 16px;font-size:13.5px;
+}
+.panel-actions button:hover{background:rgba(220,229,224,.09)}
+.capture-note{margin:12px 0 0;font-size:12px;color:rgba(220,229,224,.55);display:none}
+.capture-note.is-open{display:block}
+
+/* ── 유의사항 ── */
+.notes{margin:26px 4px 0;font-size:13px;color:var(--muted)}
+.notes h2{font-size:11px;letter-spacing:.16em;font-weight:700;color:var(--text);margin:0 0 12px}
+.notes ul{margin:0;padding:0;list-style:none}
+.notes li{position:relative;padding-left:15px}
+.notes li::before{content:"";position:absolute;left:0;top:10px;width:5px;height:1px;background:#B9BEB7}
+.notes li + li{margin-top:8px}
+.notes b{color:var(--text);font-weight:700}
+
+/* ── 모바일 ── */
+@media (max-width:680px){
+  body{padding:26px 16px 48px}
+  .card{padding:24px 20px 22px;border-radius:14px}
+  .grid{grid-template-columns:1fr;gap:26px}
+  .actions{flex-direction:row-reverse;justify-content:space-between}
+  .btn-primary{flex:1 1 auto}
+  .panel{padding:26px 20px;border-radius:14px}
+  .panel-grid{grid-template-columns:1fr;gap:26px}
+  .step.is-final .step-date{font-size:26px}
+  .panel-actions{flex-direction:column}
+  #printBtn{display:none}
+  .strip-legend{flex-direction:column;gap:4px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+
+/* ── 인쇄 (토너 절약: 패널 반전) ── */
+@media print{
+  body{background:#fff;padding:0;color:#000}
+  .card,.actions,.panel-actions,.capture-note{display:none !important}
+  .panel{
+    display:block !important;background:#fff;color:#17201D;box-shadow:none;
+    border:1px solid #C9CCC6;margin-top:14px;
+  }
+  .panel-eyebrow{color:#717A74}
+  .ladder{border-left-color:#C9CCC6}
+  .step .dot{background:#717A74;box-shadow:0 0 0 4px #fff}
+  .step-label{color:#717A74}
+  .step-date{color:#17201D}
+  .step-sub{color:#717A74}
+  .gap-text{background:#fff;border-color:#C9CCC6;color:#717A74}
+  .step.is-final .dot{background:#8A6D0B}
+  .step.is-final .step-label,.step.is-final .step-date{color:#8A6D0B}
+  .step.is-final .step-sub{color:#8A6D0B}
+  .verdict{background:#fff;border-color:#D8C99A}
+  .verdict h2{color:#8A6D0B}
+  .verdict p{color:#17201D}
+  .strip{border-top-color:#DFE1DA}
+  .strip-a{background:#C9CCC6}
+  .strip-b{background:#8A6D0B;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .strip-legend,.strip-legend b{color:#717A74}
+}
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header class="masthead">
+    <h1>이행지체 기준일 간이 계산기</h1>
+    <p>물품인도일과 보험증권상 결제기간을 입력하면 결제기일과 이행지체 기준일을 계산합니다.</p>
+  </header>
+
+  <section class="card">
+    <div class="grid">
+      <div class="field-wrap">
+        <label class="field-label" for="deliveryDate">물품인도일</label>
+        <input type="date" id="deliveryDate" aria-describedby="deliveryError">
+        <p class="error" id="deliveryError" role="alert"></p>
+      </div>
+
+      <div class="field-wrap">
+        <span class="field-label" id="periodLabel">보험증권에 표시된 결제기간</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="periodLabel">
+          <span class="seg-opt">
+            <input type="radio" name="periodMode" value="unknown" id="modeUnknown" checked>
+            <span class="seg-face">모름</span>
+          </span>
+          <span class="seg-opt">
+            <input type="radio" name="periodMode" value="manual" id="modeManual">
+            <span class="seg-face">일수 입력</span>
+          </span>
+        </div>
+        <div class="days-row">
+          <input type="text" id="periodDays" inputmode="numeric" maxlength="3" value="30" readonly aria-describedby="periodError">
+          <span class="days-unit">일 &nbsp;<span style="font-weight:400;font-size:12.5px">30 ~ 180</span></span>
+        </div>
+        <p class="error" id="periodError" role="alert"></p>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn-primary" id="calcBtn">계산하기</button>
+      <button type="button" class="btn-text" id="resetBtn">초기화</button>
+    </div>
+  </section>
+
+  <section class="panel" id="panel" aria-live="polite">
+    <p class="panel-eyebrow">계산 결과</p>
+
+    <div class="panel-grid">
+      <ol class="ladder">
+        <li class="step">
+          <span class="dot"></span>
+          <p class="step-label">물품인도일</p>
+          <p class="step-date" id="outDelivery">—</p>
+          <p class="step-sub">기산일</p>
+        </li>
+        <li class="gap"><span class="gap-text" id="gapA">＋ 결제기간 30일</span></li>
+        <li class="step">
+          <span class="dot"></span>
+          <p class="step-label">결제기일</p>
+          <p class="step-date" id="outDue">—</p>
+          <p class="step-sub" id="dueSub">—</p>
+        </li>
+        <li class="gap"><span class="gap-text">＋ 유예 60일</span></li>
+        <li class="step is-final">
+          <span class="dot"></span>
+          <p class="step-label">이행지체 기준일</p>
+          <p class="step-date" id="outBaseline">—</p>
+          <p class="step-sub" id="baseSub">—</p>
+        </li>
+      </ol>
+
+      <aside class="verdict">
+        <h2>이 날짜가 뜻하는 것</h2>
+        <p>미수채권이 남아 있는 경우, 이행지체 기준일 이후 발생하는 매출채권은 보험금이 지급되지 않습니다.</p>
+        <p>현금결제가 아니라면(어음, 전자매출채권 등) 기준일이 달라집니다. 영업점 담당자에게 문의하세요.</p>
+      </aside>
+    </div>
+
+    <div class="strip">
+      <div class="strip-track">
+        <div class="strip-a" id="stripA"></div>
+        <div class="strip-b" id="stripB"></div>
+      </div>
+      <div class="strip-legend">
+        <span class="lg-a">결제기간 <b id="legendA">30일</b></span>
+        <span class="lg-b">이행지체까지의 유예 <b>60일</b></span>
+      </div>
+    </div>
+
+    <div class="panel-actions">
+      <button type="button" id="printBtn">인쇄하기</button>
+      <button type="button" id="captureBtn">이미지로 저장</button>
+    </div>
+    <p class="capture-note" id="captureNote"></p>
+  </section>
+
+  <section class="notes">
+    <h2>유의사항</h2>
+    <ul>
+      <li><b>미수채권이 남아 있는 경우</b>, 이행지체 기준일 이후 발생하는 매출채권은 보험금을 지급하지 않습니다.</li>
+      <li>현금결제가 아닌 경우(예: 어음, 전자매출채권 등)에는 이행지체 기준일이 달라지므로, 영업점 담당자에게 별도로 문의하셔야 합니다.</li>
+      <li>참고용 간이 도구입니다. 실제 기준일은 보험증권 및 약관이 우선합니다.</li>
+    </ul>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  const DEFAULT_DAYS = 30, MIN_DAYS = 30, MAX_DAYS = 180, GRACE_DAYS = 60;
+  const WEEKDAYS = ['일','월','화','수','목','금','토'];
+  const SANS = '"Malgun Gothic","맑은 고딕","Pretendard",sans-serif';
+  const PINE='#0F312A', GOLD='#C9A227', GOLD_LIT='#E8C55A', LIGHT='#F1F5F2';
+  const state = { days:0, delivery:null, due:null, base:null };
+
+  const el = id => document.getElementById(id);
+  const deliveryDate = el('deliveryDate'), periodDays = el('periodDays');
+  const modeUnknown = el('modeUnknown'), modeManual = el('modeManual');
+  const deliveryError = el('deliveryError'), periodError = el('periodError');
+  const panel = el('panel'), captureBtn = el('captureBtn'), captureNote = el('captureNote');
+
+  const isNarrow = () => window.matchMedia('(max-width:680px)').matches;
+
+  function addDays(iso, n){
+    const [y,m,d] = iso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m-1, d));
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return dt;
+  }
+  function fmt(dt){
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth()+1).padStart(2,'0');
+    const d = String(dt.getUTCDate()).padStart(2,'0');
+    return y+'. '+m+'. '+d+'. ('+WEEKDAYS[dt.getUTCDay()]+')';
+  }
+  function fmtFile(dt){
+    return ''+dt.getUTCFullYear()+String(dt.getUTCMonth()+1).padStart(2,'0')+String(dt.getUTCDate()).padStart(2,'0');
+  }
+
+  /* ── 입력 동작 ── */
+  function applyMode(){
+    const manual = modeManual.checked;
+    periodDays.readOnly = !manual;
+    if(manual){ periodDays.value = ''; periodDays.focus(); }
+    else{ periodDays.value = String(DEFAULT_DAYS); periodError.textContent = ''; }
+  }
+  modeUnknown.addEventListener('change', applyMode);
+  modeManual.addEventListener('change', applyMode);
+
+  periodDays.addEventListener('input', function(){
+    this.value = this.value.replace(/[^0-9]/g,'').slice(0,3);
+    periodError.textContent = '';
+  });
+  deliveryDate.addEventListener('input', function(){ deliveryError.textContent = ''; });
+
+  /* ── 계산 ── */
+  function calculate(){
+    let ok = true;
+    deliveryError.textContent = '';
+    periodError.textContent = '';
+    captureNote.classList.remove('is-open');
+
+    const iso = deliveryDate.value;
+    if(!iso){ deliveryError.textContent = '물품인도일을 선택하세요.'; ok = false; }
+
+    const days = parseInt(periodDays.value, 10);
+    if(!periodDays.value){
+      periodError.textContent = '결제기간 일수를 입력하세요.'; ok = false;
+    }else if(isNaN(days) || days < MIN_DAYS || days > MAX_DAYS){
+      periodError.textContent = '결제기간은 '+MIN_DAYS+'일에서 '+MAX_DAYS+'일 사이로 입력하세요.'; ok = false;
+    }
+
+    if(!ok){
+      panel.classList.remove('is-open');
+      (deliveryError.textContent ? deliveryDate : periodDays).focus();
+      return;
+    }
+
+    state.days = days;
+    state.delivery = addDays(iso, 0);
+    state.due = addDays(iso, days);
+    state.base = addDays(iso, days + GRACE_DAYS);
+
+    el('outDelivery').textContent = fmt(state.delivery);
+    el('outDue').textContent = fmt(state.due);
+    el('outBaseline').textContent = fmt(state.base);
+    el('dueSub').textContent = '물품인도일 + ' + days + '일';
+    el('baseSub').textContent = '물품인도일 + ' + (days + GRACE_DAYS) + '일';
+    el('gapA').textContent = '＋ 결제기간 ' + days + '일';
+    el('legendA').textContent = days + '일';
+
+    const pct = days / (days + GRACE_DAYS) * 100;
+    el('stripA').style.width = pct.toFixed(2) + '%';
+    el('stripB').style.width = (100 - pct).toFixed(2) + '%';
+
+    panel.classList.add('is-open');
+    panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }
+
+  function reset(){
+    deliveryDate.value = '';
+    modeUnknown.checked = true;
+    periodDays.value = String(DEFAULT_DAYS);
+    periodDays.readOnly = true;
+    deliveryError.textContent = '';
+    periodError.textContent = '';
+    captureNote.classList.remove('is-open');
+    panel.classList.remove('is-open');
+    deliveryDate.focus();
+  }
+
+  el('calcBtn').addEventListener('click', calculate);
+  el('resetBtn').addEventListener('click', reset);
+  el('printBtn').addEventListener('click', function(){ window.print(); });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && (e.target === deliveryDate || e.target === periodDays)){
+      e.preventDefault(); calculate();
+    }
+  });
+
+  /* ── 결과 이미지 렌더링 (외부 라이브러리 없음) ── */
+  function wrap(g, text, x, y, maxW, lh){
+    const chars = text.split('');
+    let line = '';
+    for(let i=0;i<chars.length;i++){
+      const test = line + chars[i];
+      if(g.measureText(test).width > maxW && line !== ''){
+        g.fillText(line, x, y); y += lh; line = chars[i];
+      }else{ line = test; }
+    }
+    if(line){ g.fillText(line, x, y); y += lh; }
+    return y;
+  }
+
+  function drawImage(g, W, H, portrait){
+    const P = portrait ? 44 : 56;
+    const cw = W - P*2;
+
+    g.fillStyle = PINE; g.fillRect(0,0,W,H);
+    g.textAlign = 'left';
+    g.fillStyle = LIGHT; g.font = 'bold ' + (portrait ? 30 : 28) + 'px ' + SANS;
+    g.fillText('이행지체 기준일 간이 계산기', P, portrait ? 76 : 70);
+    g.strokeStyle = 'rgba(220,229,224,.22)'; g.lineWidth = 1;
+    const topY = portrait ? 104 : 96;
+    g.beginPath(); g.moveTo(P, topY+.5); g.lineTo(P+cw, topY+.5); g.stroke();
+
+    const railX = P + 5;
+    let y = topY + (portrait ? 62 : 56);
+    const rows = [
+      { label:'물품인도일',      date:fmt(state.delivery), sub:'기산일', gold:false },
+      { label:'결제기일',        date:fmt(state.due),      sub:'물품인도일 + ' + state.days + '일', gold:false,
+        gap:'＋ 결제기간 ' + state.days + '일' },
+      { label:'이행지체 기준일', date:fmt(state.base),     sub:'물품인도일 + ' + (state.days + GRACE_DAYS) + '일', gold:true,
+        gap:'＋ 유예 ' + GRACE_DAYS + '일' }
+    ];
+
+    const railTop = y - 14;
+    rows.forEach(function(r){
+      if(r.gap){
+        y += 6;
+        g.fillStyle = 'rgba(220,229,224,.62)'; g.font = '13px ' + SANS;
+        g.fillText(r.gap, railX + 26, y);
+        y += 34;
+      }
+      g.fillStyle = r.gold ? GOLD_LIT : 'rgba(220,229,224,.62)';
+      g.font = 'bold 13px ' + SANS;
+      g.fillText(r.label, railX + 26, y);
+      g.fillStyle = r.gold ? GOLD_LIT : LIGHT;
+      g.font = 'bold ' + (r.gold ? 30 : 24) + 'px ' + SANS;
+      g.fillText(r.date, railX + 26, y + (r.gold ? 36 : 32));
+      g.fillStyle = r.gold ? 'rgba(232,197,90,.65)' : 'rgba(220,229,224,.5)';
+      g.font = '12.5px ' + SANS;
+      g.fillText(r.sub, railX + 26, y + (r.gold ? 60 : 54));
+      r._dotY = y - 5;
+      y += r.gold ? 74 : 70;
+    });
+
+    g.strokeStyle = 'rgba(220,229,224,.22)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(railX+.5, railTop); g.lineTo(railX+.5, y - 46); g.stroke();
+    rows.forEach(function(r){
+      if(r.gold){
+        g.save(); g.translate(railX, r._dotY); g.rotate(Math.PI/4);
+        g.fillStyle = GOLD; g.fillRect(-5,-5,10,10); g.restore();
+      }else{
+        g.fillStyle = '#7FA093';
+        g.beginPath(); g.arc(railX, r._dotY, 4.5, 0, Math.PI*2); g.fill();
+      }
+    });
+
+    y += 6;
+    const vh = portrait ? 132 : 104;
+    g.strokeStyle = 'rgba(201,162,39,.42)'; g.lineWidth = 1;
+    g.fillStyle = 'rgba(201,162,39,.08)';
+    g.fillRect(P, y, cw, vh); g.strokeRect(P+.5, y+.5, cw-1, vh-1);
+    g.fillStyle = GOLD_LIT; g.font = 'bold 12px ' + SANS;
+    g.fillText('이 날짜가 뜻하는 것', P + 22, y + 30);
+    g.fillStyle = 'rgba(220,229,224,.88)'; g.font = '14px ' + SANS;
+    let vy = wrap(g, '미수채권이 남아 있는 경우, 이행지체 기준일 이후 발생하는 매출채권은 보험금이 지급되지 않습니다.', P + 22, y + 58, cw - 44, 24);
+    g.fillStyle = 'rgba(220,229,224,.58)'; g.font = '12.5px ' + SANS;
+    wrap(g, '현금결제가 아니라면(어음, 전자매출채권 등) 기준일이 달라집니다. 영업점 담당자에게 문의하세요.', P + 22, vy + 8, cw - 44, 20);
+
+    y += vh + 34;
+    const aw = Math.round(cw * state.days / (state.days + GRACE_DAYS));
+    g.fillStyle = 'rgba(220,229,224,.42)'; g.fillRect(P, y, aw, 7);
+    g.fillStyle = GOLD; g.fillRect(P + aw, y, cw - aw, 7);
+    g.font = '12px ' + SANS;
+    g.fillStyle = 'rgba(220,229,224,.6)';
+    g.fillText('결제기간 ' + state.days + '일', P, y + 28);
+    g.textAlign = 'right';
+    g.fillStyle = 'rgba(232,197,90,.8)';
+    g.fillText('유예 ' + GRACE_DAYS + '일', P + cw, y + 28);
+
+    g.textAlign = 'left';
+    g.fillStyle = 'rgba(220,229,224,.4)'; g.font = '11.5px ' + SANS;
+    g.fillText('참고용 간이 계산 결과이며, 실제 기준일은 보험증권 및 약관이 우선합니다.', P, H - 30);
+  }
+
+  function buildCanvas(){
+    const portrait = isNarrow();
+    const W = portrait ? 760 : 1020;
+    const H = portrait ? 900 : 700;
+    const S = 2;
+    const cv = document.createElement('canvas');
+    cv.width = W * S; cv.height = H * S;
+    const g = cv.getContext('2d');
+    g.scale(S, S);
+    drawImage(g, W, H, portrait);
+    return cv;
+  }
+
+  function syncCaptureLabel(){
+    captureBtn.textContent = isNarrow() ? '캡쳐' : '이미지로 저장';
+  }
+  syncCaptureLabel();
+  window.addEventListener('resize', syncCaptureLabel);
+
+  function note(msg){
+    captureNote.textContent = msg;
+    captureNote.classList.add('is-open');
+  }
+
+  captureBtn.addEventListener('click', function(){
+    if(!state.base) return;
+    const cv = buildCanvas();
+    const name = '이행지체기준일_' + fmtFile(state.base) + '.png';
+    captureNote.classList.remove('is-open');
+
+    const download = function(blob, filename){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      if('download' in a){
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+        if(isNarrow()) note('이미지를 저장했습니다. 다운로드 폴더 또는 사진 앱에서 확인하세요.');
+      }else{
+        window.open(url, '_blank');
+        note('새 창의 이미지를 길게 눌러 사진에 저장하세요.');
+      }
+    };
+
+    const finish = function(blob){
+      if(!blob){ note('이미지를 만들지 못했습니다. 화면을 직접 캡쳐해 주세요.'); return; }
+      if(navigator.canShare && navigator.share){
+        try{
+          const file = new File([blob], name, {type:'image/png'});
+          if(navigator.canShare({files:[file]})){
+            navigator.share({files:[file], title:'이행지체 기준일'})
+              .catch(function(err){
+                if(!err || err.name !== 'AbortError'){ download(blob, name); }
+              });
+            return;
+          }
+        }catch(err){ /* 저장 방식으로 진행 */ }
+      }
+      download(blob, name);
+    };
+
+    if(cv.toBlob){ cv.toBlob(finish, 'image/png'); }
+    else{
+      const a = document.createElement('a');
+      a.href = cv.toDataURL('image/png'); a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+  });
+})();
+</script>
+</body>
+</html>
